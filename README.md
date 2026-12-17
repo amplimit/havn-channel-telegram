@@ -1,6 +1,6 @@
 # lanting-channel-telegram
 
-Lanting was called Havn up to its release 0.3.8, and this repository was `havn-channel-telegram`. This release works with Lanting 0.4.0 and later; the versions this README names before 0.4.0 are Havn's.
+Lanting was called Havn up to its release 0.3.8, and this repository was `havn-channel-telegram`. This release works with Lanting 0.4.0 and later; the gateway versions this README names before 0.4.0 are Havn's.
 
 A daemon that connects a Telegram bot to a [Lanting](https://github.com/amplimit/lanting) gateway: people message the bot in Telegram, and the Lanting agent bound to it answers there.
 
@@ -33,7 +33,7 @@ Who may use the bot, what the commands do and how chats work is decided by the g
 
 ## Requirements
 
-- A Lanting gateway, 0.2.2 or later for the command menu, 0.2.7 or later for replies missed while disconnected and 0.2.15 or later for replies shown as they are written, with their **Stop** button (`lanting --version`).
+- A Lanting gateway, 0.4.0 or later (`lanting --version`).
 - A Telegram bot: create one with [@BotFather](https://t.me/BotFather) (`/newbot`) and keep its token (`1234567890:AAH...`).
 - Linux on x86_64 or aarch64 for the release binaries; elsewhere, Rust 1.94 or later to build the daemon.
 
@@ -78,7 +78,7 @@ The `--name` is the account id, so the gateway finds it as `secret:channel:teleg
 Download the release for the machine, check it and install the binary:
 
 ```bash
-VERSION=0.2.8   # the release with the gateway's version (`lanting --version`); the first is 0.2.8
+VERSION=0.3.0
 asset="lanting-channel-telegram-$(uname -m)-unknown-linux-musl.tar.gz"
 base="https://github.com/amplimit/lanting-channel-telegram/releases/download/v$VERSION"
 curl -fL -O "$base/$asset" -O "$base/$asset.sha256"
@@ -129,7 +129,7 @@ poll_timeout_seconds = 25
 ```ini
 # /etc/systemd/system/lanting-channel-telegram.service
 [Unit]
-Description=lanting channel adapter for Telegram
+Description=Lanting channel adapter for Telegram
 After=network.target lanting.service
 Wants=lanting.service
 
