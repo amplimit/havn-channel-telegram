@@ -1,7 +1,7 @@
 //! Operator-supplied configuration — loaded from a TOML file at
-//! startup. Mirrors the values the operator put in havn's
+//! startup. Mirrors the values the operator put in lanting's
 //! `[[channels.telegram.accounts]]` block: same `account_id` on both
-//! sides, same `adapter_token` (havn stores it age-encrypted, this
+//! sides, same `adapter_token` (lanting stores it age-encrypted, this
 //! daemon stores it in plain TOML — keep the file readable only by
 //! the daemon's user).
 
@@ -13,28 +13,28 @@ use serde::Deserialize;
 #[derive(Debug, Clone, Deserialize)]
 pub struct Config {
     /// Telegram bot token (from `BotFather`). Held only in this daemon
-    /// process — havn never sees it.
+    /// process — lanting never sees it.
     pub bot_token: String,
 
-    /// havn gateway WebSocket URL. e.g. `ws://127.0.0.1:8100` or
-    /// `wss://havn.example.com`. The daemon appends
+    /// lanting gateway WebSocket URL. e.g. `ws://127.0.0.1:8100` or
+    /// `wss://lanting.example.com`. The daemon appends
     /// `/api/v1/channel?channel=<channel_id>&account=<account_id>`.
-    pub havn_gateway: String,
+    pub lanting_gateway: String,
 
     /// Operator-generated random string. MUST match the value the
-    /// operator stored in havn's credentials table under
+    /// operator stored in lanting's credentials table under
     /// `(provider = "channel:<channel_id>", name = "<account_id>")`.
-    /// havn compares constant-time at WS upgrade.
+    /// lanting compares constant-time at WS upgrade.
     pub adapter_token: String,
 
-    /// Channel id matching havn's `[[channels.<channel_id>.accounts]]`
+    /// Channel id matching lanting's `[[channels.<channel_id>.accounts]]`
     /// table key. Almost always `"telegram"` — kept configurable so
     /// operators with multi-tenant labelling (e.g. `telegram-prod` /
     /// `telegram-dev`) can disambiguate.
     #[serde(default = "default_channel_id")]
     pub channel_id: String,
 
-    /// Operator-supplied stable account handle, matching havn's
+    /// Operator-supplied stable account handle, matching lanting's
     /// `[[channels.<channel_id>.accounts]] id` value. e.g.
     /// `"alice-tg-bot"`.
     pub account_id: String,
@@ -52,7 +52,7 @@ pub struct Config {
     pub bot_api: String,
 
     /// No longer used: voice messages go to the gateway, which
-    /// transcribes them (havn issue #164). Read only to warn about them.
+    /// transcribes them (lanting issue #164). Read only to warn about them.
     #[serde(default)]
     pub openai_api_key: Option<String>,
     #[serde(default)]
@@ -87,8 +87,8 @@ impl Config {
         if self.bot_token.is_empty() {
             anyhow::bail!("bot_token must not be empty");
         }
-        if self.havn_gateway.is_empty() {
-            anyhow::bail!("havn_gateway must not be empty");
+        if self.lanting_gateway.is_empty() {
+            anyhow::bail!("lanting_gateway must not be empty");
         }
         if self.adapter_token.is_empty() {
             anyhow::bail!("adapter_token must not be empty");
@@ -120,7 +120,7 @@ impl Config {
         }
         // As parsed, so what was checked is what is asked.
         self.bot_api = api.as_str().trim_end_matches('/').to_string();
-        // Defence in depth: havn's channel_id_codec rejects the `|`
+        // Defence in depth: lanting's channel_id_codec rejects the `|`
         // separator in any field that round-trips through channel_id.
         // Reject pre-emptively so a misconfigured daemon fails fast
         // at startup, not silently at first inbound.
@@ -146,7 +146,7 @@ mod tests {
     fn write_temp(contents: &str) -> std::path::PathBuf {
         let mut p = std::env::temp_dir();
         p.push(format!(
-            "havn-channel-telegram-test-{}.toml",
+            "lanting-channel-telegram-test-{}.toml",
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
@@ -162,7 +162,7 @@ mod tests {
         let p = write_temp(
             r#"
             bot_token = "1234:abc"
-            havn_gateway = "ws://127.0.0.1:8100"
+            lanting_gateway = "ws://127.0.0.1:8100"
             adapter_token = "tok"
             account_id = "alice-tg-bot"
             "#,
@@ -180,7 +180,7 @@ mod tests {
             Config::load(&write_temp(&format!(
                 r#"
                 bot_token = "x"
-                havn_gateway = "ws://h"
+                lanting_gateway = "ws://h"
                 adapter_token = "x"
                 account_id = "alice"
                 bot_api = "{api}"
@@ -220,7 +220,7 @@ mod tests {
         let p = write_temp(
             r#"
             bot_token = "x"
-            havn_gateway = "ws://h"
+            lanting_gateway = "ws://h"
             adapter_token = "x"
             account_id = "alice|bot"
             "#,
@@ -233,7 +233,7 @@ mod tests {
         let p = write_temp(
             r#"
             bot_token = ""
-            havn_gateway = "ws://h"
+            lanting_gateway = "ws://h"
             adapter_token = "x"
             account_id = "alice"
             "#,

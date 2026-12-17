@@ -1,16 +1,16 @@
 [package]
-name = "havn-channel-telegram"
-version = "0.2.15"
+name = "lanting-channel-telegram"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.94"
 license = "Apache-2.0"
-description = "havn channel adapter for Telegram — bridges Telegram Bot API ↔ havn gateway WebSocket protocol (spec §3)."
-repository = "https://github.com/amplimit/havn-channel-telegram"
-homepage = "https://github.com/amplimit/havn-channel-telegram"
+description = "lanting channel adapter for Telegram — bridges Telegram Bot API ↔ lanting gateway WebSocket protocol (spec §3)."
+repository = "https://github.com/amplimit/lanting-channel-telegram"
+homepage = "https://github.com/amplimit/lanting-channel-telegram"
 authors = ["Amplimit <oss@amplimit.com>"]
 
 [[bin]]
-name = "havn-channel-telegram"
+name = "lanting-channel-telegram"
 path = "src/main.rs"
 
 [dependencies]
