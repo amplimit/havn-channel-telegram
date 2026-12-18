@@ -1,17 +1,17 @@
-//! `havn-channel-telegram` — bridges Telegram Bot API ↔ havn's
+//! `lanting-channel-telegram` — bridges Telegram Bot API ↔ lanting's
 //! `/api/v1/channel` WebSocket protocol (spec §3).
 //!
 //! Two long-running tasks plus one connection-management task in
-//! [`havn_ws`]:
+//! [`lanting_ws`]:
 //!
 //! - **Telegram inbound**: `getUpdates` long-poll loop. Each new
 //!   user message becomes a [`types::ChannelFrame::Inbound`] sent
-//!   to havn over the WS.
-//! - **havn outbound**: drain WS-received [`types::ChannelFrame::
+//!   to lanting over the WS.
+//! - **lanting outbound**: drain WS-received [`types::ChannelFrame::
 //!   Outbound`] frames and call Telegram's `sendMessage` to
 //!   deliver to the right user.
 //!
-//! Group and supergroup messages go on with their group (havn issue
+//! Group and supergroup messages go on with their group (lanting issue
 //! #263), marked as addressed to the bot when they name it, reply to it
 //! or are a command; a reply to a group answers the message that last
 //! addressed the bot there. Channel posts are dropped. On the outbound side every content kind
@@ -26,7 +26,7 @@
 
 mod config;
 mod gateway;
-mod havn_ws;
+mod lanting_ws;
 mod markdown;
 mod telegram;
 mod types;
@@ -47,7 +47,7 @@ use tracing_subscriber::EnvFilter;
 
 use crate::config::Config;
 use crate::gateway::Gateway;
-use crate::havn_ws::{WsClient, WsConfig};
+use crate::lanting_ws::{WsClient, WsConfig};
 use crate::telegram::Telegram;
 use crate::types::{
     Attachment, ChannelFrame, ChannelInbound, ChannelMessageContent, ChannelOutbound,
@@ -55,24 +55,24 @@ use crate::types::{
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "havn-channel-telegram",
-    about = "havn channel adapter for Telegram (spec §3)",
+    name = "lanting-channel-telegram",
+    about = "lanting channel adapter for Telegram (spec §3)",
     version
 )]
 struct Cli {
     /// Path to the daemon's TOML config file. See README for the
-    /// schema. Defaults to /etc/havn-channel-telegram/config.toml
+    /// schema. Defaults to /etc/lanting-channel-telegram/config.toml
     /// for system installs; ./config.toml otherwise.
     #[arg(
         long,
-        env = "HAVN_TG_CONFIG",
-        default_value = "/etc/havn-channel-telegram/config.toml"
+        env = "LANTING_TG_CONFIG",
+        default_value = "/etc/lanting-channel-telegram/config.toml"
     )]
     config: PathBuf,
     /// Where the daemon keeps the last reply it delivered, to resume from
     /// after a restart. Defaults to `<account_id>.state.json` in systemd's
     /// `StateDirectory`, else next to the config file.
-    #[arg(long, env = "HAVN_TG_STATE")]
+    #[arg(long, env = "LANTING_TG_STATE")]
     state: Option<PathBuf>,
 }
 
@@ -84,15 +84,15 @@ async fn main() -> Result<()> {
         .with_context(|| format!("loading config from {}", cli.config.display()))?;
     info!(
         config = %cli.config.display(),
-        gateway = %cfg.havn_gateway,
+        gateway = %cfg.lanting_gateway,
         channel = %cfg.channel_id,
         account = %cfg.account_id,
-        "havn-channel-telegram starting"
+        "lanting-channel-telegram starting"
     );
 
     let telegram = Telegram::new(&cfg.bot_api, &cfg.bot_token, cfg.poll_timeout_seconds)
         .context("Telegram client init")?;
-    // Who the bot is, for what in a group addresses it (havn issue #263).
+    // Who the bot is, for what in a group addresses it (lanting issue #263).
     let me = loop {
         match telegram.get_me().await {
             Ok(me) => break Arc::new(me),
@@ -112,7 +112,7 @@ async fn main() -> Result<()> {
     if !note_privacy(&me) {
         warn!("privacy mode is on: {PRIVACY_ADVICE}");
     }
-    // Voice messages go to the gateway, which transcribes them (havn
+    // Voice messages go to the gateway, which transcribes them (lanting
     // issue #164).
     if cfg.openai_api_key.is_some() || cfg.whisper_base_url.is_some() || cfg.whisper_model.is_some()
     {
@@ -123,12 +123,12 @@ async fn main() -> Result<()> {
         );
     }
     let gateway = Gateway::new(
-        &cfg.havn_gateway,
+        &cfg.lanting_gateway,
         &cfg.adapter_token,
         &cfg.channel_id,
         &cfg.account_id,
     )
-    .context("havn gateway client init")?;
+    .context("lanting gateway client init")?;
     let typing = {
         let tg = telegram.clone();
         Typing::new(move |chat_id| {
@@ -145,12 +145,12 @@ async fn main() -> Result<()> {
             .and_then(|dirs| dirs.split(':').next().map(PathBuf::from))
             .filter(|dir| !dir.as_os_str().is_empty())
             .or_else(|| cli.config.parent().map(std::path::Path::to_path_buf))?;
-        Some(havn_ws::Delivered::file_in(&dir, &cfg.account_id))
+        Some(lanting_ws::Delivered::file_in(&dir, &cfg.account_id))
     });
     keep_groups_beside(state.as_deref());
-    let delivered = Arc::new(havn_ws::Delivered::load(state, &cfg.account_id));
+    let delivered = Arc::new(lanting_ws::Delivered::load(state, &cfg.account_id));
     let ws = WsClient::spawn(WsConfig {
-        gateway_url: cfg.havn_gateway.clone(),
+        gateway_url: cfg.lanting_gateway.clone(),
         adapter_token: cfg.adapter_token.clone(),
         channel_id: cfg.channel_id.clone(),
         account_id: cfg.account_id.clone(),
@@ -162,7 +162,7 @@ async fn main() -> Result<()> {
         inbound_rx,
     } = ws;
 
-    // Inbound (Telegram → havn) and outbound (havn → Telegram) tasks
+    // Inbound (Telegram → lanting) and outbound (lanting → Telegram) tasks
     // run concurrently. Either error is logged but doesn't tear down
     // the daemon — the WsClient already reconnects on its own, and
     // Telegram getUpdates is naturally restartable.
@@ -174,7 +174,7 @@ async fn main() -> Result<()> {
         typing.clone(),
         me,
     ));
-    let outbound_task = tokio::spawn(havn_outbound_loop(
+    let outbound_task = tokio::spawn(lanting_outbound_loop(
         telegram.clone(),
         gateway,
         inbound_rx,
@@ -187,7 +187,7 @@ async fn main() -> Result<()> {
     tokio::select! {
         _ = tokio::signal::ctrl_c() => info!("received Ctrl-C, shutting down"),
         r = inbound_task => warn!(result = ?r, "telegram inbound loop exited unexpectedly"),
-        r = outbound_task => warn!(result = ?r, "havn outbound loop exited unexpectedly"),
+        r = outbound_task => warn!(result = ?r, "lanting outbound loop exited unexpectedly"),
     }
     drop(outbound_tx);
     Ok(())
@@ -195,14 +195,14 @@ async fn main() -> Result<()> {
 
 fn init_tracing() {
     let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("info,havn_channel_telegram=debug"));
+        .unwrap_or_else(|_| EnvFilter::new("info,lanting_channel_telegram=debug"));
     tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_target(true)
         .init();
 }
 
-/// Telegram → havn. Long-poll forever, translating each `Update.message`
+/// Telegram → lanting. Long-poll forever, translating each `Update.message`
 /// into `ChannelFrame::Inbound`. Per-process monotonic seq counter; spec
 /// §3.2 says inbound seq is adapter-side bookkeeping (gateway logs
 /// duplicates but doesn't enforce), so a per-process counter is
@@ -259,7 +259,7 @@ async fn telegram_inbound_loop(
                 }
                 continue;
             }
-            // A button press (havn issue #203) goes on as the person who
+            // A button press (lanting issue #203) goes on as the person who
             // pressed it sending the button's data; Telegram is told it was
             // taken, and the buttons come off so they are pressed once.
             if let Some(vote) = update.poll_answer {
@@ -324,7 +324,7 @@ async fn telegram_inbound_loop(
 }
 
 /// Button press `press` as the message it sends, from the person who
-/// pressed it, and whether it is a Stop button (havn issue #325). The
+/// pressed it, and whether it is a Stop button (lanting issue #325). The
 /// press is answered, and the buttons come off so they are pressed once.
 /// A Stop button is `/stop` while its reply is being written, and keeps
 /// its place until the reply ends, as the gateway may not let the person
@@ -869,12 +869,12 @@ fn learn_group(msg: &telegram::Message, me: &telegram::TelegramUser) {
     }
 }
 
-/// The gateway said it takes group messages (havn issue #263).
+/// The gateway said it takes group messages (lanting issue #263).
 static GATEWAY_GROUPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 tokio::task_local! {
     /// The group the files being sent came in, for the gateway to let in
-    /// instead of their sender (havn issue #263).
+    /// instead of their sender (lanting issue #263).
     static UPLOAD_GROUP: Option<String>;
 }
 
@@ -953,7 +953,7 @@ async fn translate(
 ) -> Option<ChannelFrame> {
     let msg = msgs.first()?;
     let from = msg.from.as_ref()?;
-    // A group's message goes with its group (havn issue #263), to a
+    // A group's message goes with its group (lanting issue #263), to a
     // gateway that takes them; a channel's posts are not people writing to
     // the bot.
     let group = match msg.chat.kind.as_str() {
@@ -1500,7 +1500,7 @@ fn file_message(
     match received {
         Ok(attachment) => attachments.push(attachment),
         Err(e) => {
-            warn!(name, error = %format!("{e:#}"), "could not pass a file on to havn");
+            warn!(name, error = %format!("{e:#}"), "could not pass a file on to lanting");
             if !text.is_empty() {
                 text.push_str("\n\n");
             }
@@ -1540,7 +1540,7 @@ fn failure(e: &anyhow::Error) -> &'static str {
 }
 
 /// A Telegram voice message, for the agent: the audio file, which the
-/// gateway transcribes when it is set up to (havn issue #164), with a line
+/// gateway transcribes when it is set up to (lanting issue #164), with a line
 /// saying what it is. Never dropped.
 async fn translate_voice(
     tg: &Telegram,
@@ -1823,7 +1823,7 @@ impl Typing {
     }
 }
 
-/// havn → Telegram. Drain WS-received frames: each
+/// lanting → Telegram. Drain WS-received frames: each
 /// `ChannelFrame::Outbound` and `Writing` goes to the worker of its chat
 /// ([`Chats`]), which delivers them in order, and `Commands` sets the bot's
 /// command menu.
@@ -1831,16 +1831,16 @@ impl Typing {
 /// and `Resume`, which only the adapter sends (the gateway replays from
 /// a `Resume` it receives, as from `since` on the upgrade), and `Ping`
 /// are logged and dropped.
-async fn havn_outbound_loop(
+async fn lanting_outbound_loop(
     tg: Telegram,
     gateway: Gateway,
     mut inbound_rx: tokio::sync::mpsc::Receiver<ChannelFrame>,
     typing: Typing,
-    delivered: Arc<havn_ws::Delivered>,
+    delivered: Arc<lanting_ws::Delivered>,
 ) -> Result<()> {
     // The menu last set, so a reconnect does not set it again.
     let mut menu: Option<Vec<types::ChannelCommand>> = None;
-    // Each chat's replies go through its own worker, in order (havn issue
+    // Each chat's replies go through its own worker, in order (lanting issue
     // #325): a wait in one chat holds up no other, nor this loop.
     let chats = Chats::new(tg.clone(), gateway, typing, delivered);
     while let Some(frame) = inbound_rx.recv().await {
@@ -1880,11 +1880,11 @@ async fn havn_outbound_loop(
         // A future variant lands as a compile error here — at which
         // point the right move is to handle it, not silently drop.
     }
-    info!("havn outbound channel closed; telegram outbound loop exiting");
+    info!("lanting outbound channel closed; telegram outbound loop exiting");
     Ok(())
 }
 
-/// The bot's open polls (havn issue #204), by poll id: their chat, message
+/// The bot's open polls (lanting issue #204), by poll id: their chat, message
 /// and what a vote sends back.
 static POLLS: std::sync::LazyLock<Mutex<Polls>> =
     std::sync::LazyLock::new(|| Mutex::new(Polls::default()));
@@ -2062,7 +2062,7 @@ async fn deliver_outbound(tg: &Telegram, gateway: &Gateway, o: &ChannelOutbound)
         // when added.
     };
     // The end of a reply whose parts were all sent already says nothing
-    // more (havn issue #212): it only ends the turn.
+    // more (lanting issue #212): it only ends the turn.
     if text.trim().is_empty() && o.buttons.is_empty() {
         return Ok(());
     }
@@ -2088,7 +2088,7 @@ fn parse_message_id(s: &str) -> Option<i64> {
     msg_id_str.parse().ok()
 }
 
-/// How often a reply being written is edited, at most (havn issue #325):
+/// How often a reply being written is edited, at most (lanting issue #325):
 /// Telegram lets a bot edit about once a second in a private chat, and
 /// send or edit about 20 messages a minute in a group, which leaves room
 /// there for the finished reply and other messages.
@@ -2116,7 +2116,7 @@ const STOP_PREFIX: &str = "stop#";
 /// A person's presses of a Stop button within this send `/stop` once.
 const PRESS_AGAIN_AFTER: Duration = Duration::from_secs(5);
 
-/// The Stop buttons of the replies being written (havn issue #325), by
+/// The Stop buttons of the replies being written (lanting issue #325), by
 /// reply: when each person last pressed it. A press of one whose reply is
 /// no longer written stops nothing.
 static STOPS: std::sync::LazyLock<Mutex<HashMap<String, HashMap<i64, std::time::Instant>>>> =
@@ -2264,7 +2264,7 @@ enum Missed {
     From(usize),
 }
 
-/// The messages a reply being written is shown in (havn issue #325).
+/// The messages a reply being written is shown in (lanting issue #325).
 #[derive(Debug)]
 struct Written {
     /// The gateway's id of the reply.
@@ -2489,7 +2489,7 @@ impl Written {
 /// whether the text is only the gateway's line saying it is being written.
 type Showing = (String, Vec<Vec<types::Button>>, bool);
 
-/// A reply being written in a chat (havn issue #325).
+/// A reply being written in a chat (lanting issue #325).
 struct Live {
     written: Written,
     /// The latest text of its model call not shown yet.
@@ -2698,7 +2698,7 @@ struct Pending {
     full: bool,
 }
 
-/// Replies a chat's inbox holds at most, by number and by bytes (havn
+/// Replies a chat's inbox holds at most, by number and by bytes (lanting
 /// issue #325). Past them, as when the platform keeps a slowed chat
 /// behind what an agent sends it, the newest are left out (and marked
 /// handled), so one chat cannot take the memory of a daemon that serves
@@ -2706,7 +2706,7 @@ struct Pending {
 const CHAT_OUTBOUNDS: usize = 256;
 const CHAT_OUTBOUND_BYTES: usize = 8 * 1024 * 1024;
 
-/// A chat's frames on their way to its worker (havn issue #325). The router
+/// A chat's frames on their way to its worker (lanting issue #325). The router
 /// only adds to it, and never waits: replies wait in it up to
 /// [`CHAT_OUTBOUNDS`] and [`CHAT_OUTBOUND_BYTES`], and frames of replies
 /// being written take the place of their earlier ones.
@@ -2823,7 +2823,7 @@ fn inboxes(all: &Inboxes) -> std::sync::MutexGuard<'_, HashMap<i64, Arc<Inbox>>>
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Deliver what comes for chat `chat_id`, in the order it comes (havn
+/// Deliver what comes for chat `chat_id`, in the order it comes (lanting
 /// issue #325): replies, the replies being written and their ends, files
 /// and notices. A wait Telegram asks for holds up this chat only, and a
 /// failure in one, a panic included, only that one. Each reply is marked
@@ -2836,7 +2836,7 @@ async fn chat_worker(
     inbox: Arc<Inbox>,
     all: Inboxes,
     typing: Typing,
-    delivered: Arc<havn_ws::Delivered>,
+    delivered: Arc<lanting_ws::Delivered>,
 ) {
     use futures_util::FutureExt as _;
     let mut replies = Replies::default();
@@ -2928,7 +2928,7 @@ struct Chats {
     tg: Telegram,
     gateway: Gateway,
     typing: Typing,
-    delivered: Arc<havn_ws::Delivered>,
+    delivered: Arc<lanting_ws::Delivered>,
     inboxes: Inboxes,
 }
 
@@ -2937,7 +2937,7 @@ impl Chats {
         tg: Telegram,
         gateway: Gateway,
         typing: Typing,
-        delivered: Arc<havn_ws::Delivered>,
+        delivered: Arc<lanting_ws::Delivered>,
     ) -> Self {
         Self {
             tg,
@@ -3009,11 +3009,11 @@ mod failure_tests {
     fn each_refusal_says_what_it_is() {
         let say = |text: &str| failure(&anyhow::anyhow!(text.to_string()));
         assert_eq!(
-            say("havn refused the file (409 Conflict): the agent's inbox is full; remove files"),
+            say("lanting refused the file (409 Conflict): the agent's inbox is full; remove files"),
             "the agent's inbox is full"
         );
         assert_eq!(
-            say("havn refused the file (409 Conflict): 2 uploads of yours are still running"),
+            say("lanting refused the file (409 Conflict): 2 uploads of yours are still running"),
             "too many files at once; it can be sent again in a while"
         );
         assert_eq!(
@@ -3914,13 +3914,13 @@ mod tests {
         let tg = Telegram::new("http://127.0.0.1:9", "1:x", 1).expect("client");
         let gateway = Gateway::new("ws://127.0.0.1:9", "t", "telegram", "bot").expect("gateway");
         let typing = Typing::new(|_| Box::pin(async {}));
-        let d = std::env::temp_dir().join(format!("havn-tg-workers-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("lanting-tg-workers-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).expect("dir");
-        let path = havn_ws::Delivered::file_in(&d, "bot");
+        let path = lanting_ws::Delivered::file_in(&d, "bot");
         // Before a restart, 7 was delivered while 6 waited in another chat.
         std::fs::write(&path, r#"{"account_id":"bot","seq":5,"done":[7]}"#).expect("file");
-        let delivered = Arc::new(havn_ws::Delivered::load(Some(path), "bot"));
+        let delivered = Arc::new(lanting_ws::Delivered::load(Some(path), "bot"));
         let chats = Chats::new(tg, gateway, typing, delivered);
         let reply = |seq: u64| ChannelOutbound {
             seq,

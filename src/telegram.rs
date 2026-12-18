@@ -447,7 +447,7 @@ impl Telegram {
     }
 
     /// The bot itself (`getMe`): its id and username, by which a group
-    /// message is known to address it (havn issue #263).
+    /// message is known to address it (lanting issue #263).
     pub async fn get_me(&self) -> Result<TelegramUser> {
         let url = format!("{}/getMe", self.base);
         let resp: ApiResponse<TelegramUser> = self

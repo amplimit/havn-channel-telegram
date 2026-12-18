@@ -1,13 +1,15 @@
-# havn-channel-telegram
+# lanting-channel-telegram
 
-A daemon that connects a Telegram bot to a [Havn](https://github.com/amplimit/havn) gateway: people message the bot in Telegram, and the Havn agent bound to it answers there.
+Lanting was called Havn up to its release 0.3.8, and this repository was `havn-channel-telegram`. This release works with Lanting 0.4.0 and later; the gateway versions this README names before 0.4.0 are Havn's.
+
+A daemon that connects a Telegram bot to a [Lanting](https://github.com/amplimit/lanting) gateway: people message the bot in Telegram, and the Lanting agent bound to it answers there.
 
 It runs as its own process, apart from the gateway, and talks to it over the gateway's channel protocol (a WebSocket at `/api/v1/channel`). It holds the bot token and an adapter token; it cannot read the gateway's credentials or reach the agents. Stopping it stops the bot and nothing else.
 
 ## What it does
 
 - **Private chats** with the bot (1:1), and **groups and supergroups** (see "Groups" below). Posts in channels are dropped.
-- **Text**, and **voice messages**: a voice message goes to the gateway as an audio file (`voice.ogg`), which the gateway transcribes when `[transcription]` is set in its config.toml (see [Voice messages](https://github.com/amplimit/havn#voice-messages) in the Havn README); the agent gets the transcript with the file, or a line saying it was not transcribed. Audio files are passed on the same way.
+- **Text**, and **voice messages**: a voice message goes to the gateway as an audio file (`voice.ogg`), which the gateway transcribes when `[transcription]` is set in its config.toml (see [Voice messages](https://github.com/amplimit/lanting#voice-messages) in the Lanting README); the agent gets the transcript with the file, or a line saying it was not transcribed. Audio files are passed on the same way.
 - **Locations, venues and contacts**, passed to the agent as such.
 - **Stickers**: their emoji and set as text, and their picture as an image the agent can see when its model takes images. A sticker that moves (animated or video) gives its thumbnail; without one, or if the picture cannot be fetched, only the text comes. The picture is given each time the sticker comes, and counts toward the files a person may send (60 an hour; past that, only the text).
 - **Polls**: the question, whether it is a quiz, open or closed and takes one or several answers, the votes in all, and each option with its votes (and the correct one of a quiz, when Telegram tells the bot).
@@ -27,11 +29,11 @@ It runs as its own process, apart from the gateway, and talks to it over the gat
 - **Replies missed while disconnected.** When the daemon reconnects to the gateway, after the gateway or the daemon restarted or the connection dropped, it gets the replies sent meanwhile that the gateway kept (the last 5 minutes), in order, before any new one. It keeps the last reply it delivered in `<account_id>.state.json` in the unit's `StateDirectory` (or next to the config file, or at `--state`), so a restart resumes too. Each chat's replies are delivered in order, by a worker of the chat's own, so a chat Telegram asks the bot to slow down in holds up no other; a restart resumes from the earliest reply not delivered yet, and does not deliver again those after it that were. A reply is delivered twice only if the daemon stops between sending it and keeping it.
 - **Long polling** (`getUpdates`): no public address, domain or certificate is needed.
 
-Who may use the bot, what the commands do and how chats work is decided by the gateway: see [Channel Adapters](https://github.com/amplimit/havn#channel-adapters), [Chat commands](https://github.com/amplimit/havn#chat-commands) and [Invite codes](https://github.com/amplimit/havn#invite-codes) in the Havn README.
+Who may use the bot, what the commands do and how chats work is decided by the gateway: see [Channel Adapters](https://github.com/amplimit/lanting#channel-adapters), [Chat commands](https://github.com/amplimit/lanting#chat-commands) and [Invite codes](https://github.com/amplimit/lanting#invite-codes) in the Lanting README.
 
 ## Requirements
 
-- A Havn gateway, 0.2.2 or later for the command menu, 0.2.7 or later for replies missed while disconnected and 0.2.15 or later for replies shown as they are written, with their **Stop** button (`havn --version`).
+- A Lanting gateway, 0.4.0 or later (`lanting --version`).
 - A Telegram bot: create one with [@BotFather](https://t.me/BotFather) (`/newbot`) and keep its token (`1234567890:AAH...`).
 - Linux on x86_64 or aarch64 for the release binaries; elsewhere, Rust 1.94 or later to build the daemon.
 
@@ -39,7 +41,7 @@ Who may use the bot, what the commands do and how chats work is decided by the g
 
 ### 1. Declare the bot's account in the gateway
 
-In the gateway's `config.toml` (`~/.config/havn/config.toml` for the user the gateway runs as, `/root/.config/havn/config.toml` under the systemd unit), add the account and bind it to an agent:
+In the gateway's `config.toml` (`~/.config/lanting/config.toml` for the user the gateway runs as, `/root/.config/lanting/config.toml` under the systemd unit), add the account and bind it to an agent:
 
 ```toml
 [[channels.telegram.accounts]]
@@ -48,10 +50,10 @@ adapter_token_ref = "secret:channel:telegram:acme-bot"
 bot_username      = "acme_bot"           # the bot's username, for the dashboard's connect links
 dm_policy         = "allowlist"          # or "open": anyone who finds the bot
 allow_from        = ["tg:123456789"]     # other people's Telegram user ids allowed to talk to it
-admins            = ["tg:123456789"]     # people without a Havn account who may use the admin commands (/model, /approve, ...)
+admins            = ["tg:123456789"]     # people without a Lanting account who may use the admin commands (/model, /approve, ...)
 
 [[bindings]]
-agent_id   = "<id of the agent that answers, from `havn agent list`>"
+agent_id   = "<id of the agent that answers, from `lanting agent list`>"
 channel    = "telegram"
 account_id = "acme-bot"
 ```
@@ -60,13 +62,13 @@ A sender id is `tg:` and the person's numeric Telegram user id (bots such as @us
 
 Do not list your own Telegram account here to talk to your agent: connect it instead (step 7). An account in `allow_from` or admitted with an invite code is answered as someone else's, whoever it is.
 
-Changes to `[[channels]]` and `[[bindings]]` apply when the gateway restarts: `systemctl restart havn` under the systemd unit, `havn gateway restart` for a gateway started with `havn gateway start`.
+Changes to `[[channels]]` and `[[bindings]]` apply when the gateway restarts: `systemctl restart lanting` under the systemd unit, `lanting gateway restart` for a gateway started with `lanting gateway start`.
 
 ### 2. Give the gateway and the daemon a shared adapter token
 
 ```bash
 ADAPTER_TOKEN="$(openssl rand -base64 32 | tr -d '\n')"
-havn credential add channel:telegram "$ADAPTER_TOKEN" --name acme-bot
+lanting credential add channel:telegram "$ADAPTER_TOKEN" --name acme-bot
 ```
 
 The `--name` is the account id, so the gateway finds it as `secret:channel:telegram:acme-bot`. Keep the token for the daemon's config.
@@ -76,24 +78,24 @@ The `--name` is the account id, so the gateway finds it as `secret:channel:teleg
 Download the release for the machine, check it and install the binary:
 
 ```bash
-VERSION=0.2.8   # the release with the gateway's version (`havn --version`); the first is 0.2.8
-asset="havn-channel-telegram-$(uname -m)-unknown-linux-musl.tar.gz"
-base="https://github.com/amplimit/havn-channel-telegram/releases/download/v$VERSION"
+VERSION=0.3.0
+asset="lanting-channel-telegram-$(uname -m)-unknown-linux-musl.tar.gz"
+base="https://github.com/amplimit/lanting-channel-telegram/releases/download/v$VERSION"
 curl -fL -O "$base/$asset" -O "$base/$asset.sha256"
 sha256sum -c "$asset.sha256"
 tar -xzf "$asset"
-sudo install -m 755 havn-channel-telegram /usr/local/bin/
+sudo install -m 755 lanting-channel-telegram /usr/local/bin/
 ```
 
-The binary is static, so it runs on any Linux of its architecture whatever the glibc. The archive also holds `config.example.toml`, for the next step. To upgrade, install the new release the same way and `sudo systemctl restart havn-channel-telegram`.
+The binary is static, so it runs on any Linux of its architecture whatever the glibc. The archive also holds `config.example.toml`, for the next step. To upgrade, install the new release the same way and `sudo systemctl restart lanting-channel-telegram`.
 
 Or build it from source:
 
 ```bash
-git clone https://github.com/amplimit/havn-channel-telegram
-cd havn-channel-telegram
+git clone https://github.com/amplimit/lanting-channel-telegram
+cd lanting-channel-telegram
 cargo build --release --locked
-sudo install -m 755 target/release/havn-channel-telegram /usr/local/bin/
+sudo install -m 755 target/release/lanting-channel-telegram /usr/local/bin/
 ```
 
 ### 4. Configure the daemon
@@ -101,15 +103,15 @@ sudo install -m 755 target/release/havn-channel-telegram /usr/local/bin/
 Create a user for it, and its config readable by that user only (it holds both tokens):
 
 ```bash
-sudo useradd --system --no-create-home --shell /usr/sbin/nologin havn-tg
-sudo install -d -m 755 /etc/havn-channel-telegram
-sudo install -m 600 -o havn-tg -g havn-tg config.example.toml /etc/havn-channel-telegram/config.toml
-sudoedit /etc/havn-channel-telegram/config.toml
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin lanting-tg
+sudo install -d -m 755 /etc/lanting-channel-telegram
+sudo install -m 600 -o lanting-tg -g lanting-tg config.example.toml /etc/lanting-channel-telegram/config.toml
+sudoedit /etc/lanting-channel-telegram/config.toml
 ```
 
 ```toml
 bot_token     = "1234567890:AAH..."         # from BotFather
-havn_gateway  = "ws://127.0.0.1:8080"       # the gateway's `listen` address; wss:// behind TLS
+lanting_gateway  = "ws://127.0.0.1:8080"       # the gateway's `listen` address; wss:// behind TLS
 adapter_token = "<the ADAPTER_TOKEN above>"
 channel_id    = "telegram"                  # as in [[channels.telegram.accounts]]
 account_id    = "acme-bot"                  # the account's id
@@ -125,19 +127,19 @@ poll_timeout_seconds = 25
 ### 5. Run it under systemd
 
 ```ini
-# /etc/systemd/system/havn-channel-telegram.service
+# /etc/systemd/system/lanting-channel-telegram.service
 [Unit]
-Description=havn channel adapter for Telegram
-After=network.target havn.service
-Wants=havn.service
+Description=Lanting channel adapter for Telegram
+After=network.target lanting.service
+Wants=lanting.service
 
 [Service]
-ExecStart=/usr/local/bin/havn-channel-telegram --config /etc/havn-channel-telegram/config.toml
+ExecStart=/usr/local/bin/lanting-channel-telegram --config /etc/lanting-channel-telegram/config.toml
 Restart=always
 RestartSec=5
-User=havn-tg
+User=lanting-tg
 # Where it keeps the last reply delivered, to resume after a restart.
-StateDirectory=havn-channel-telegram
+StateDirectory=lanting-channel-telegram
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
@@ -149,8 +151,8 @@ WantedBy=multi-user.target
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable --now havn-channel-telegram
-sudo journalctl -u havn-channel-telegram -f
+sudo systemctl enable --now lanting-channel-telegram
+sudo journalctl -u lanting-channel-telegram -f
 ```
 
 ### 6. Let people in
@@ -158,16 +160,16 @@ sudo journalctl -u havn-channel-telegram -f
 With `dm_policy = "allowlist"`, only senders in `allow_from` and senders admitted with an invite code may use the bot. Create a code on the gateway host and give it to the person; they send it to the bot once. These commands open the gateway's database through the config of the user who runs them, so run them as the user the gateway runs as (root under the systemd unit: `sudo -i` first):
 
 ```bash
-havn invite create --channel telegram --account acme-bot              # expires in 24h
-havn access list --channel telegram --account acme-bot                # who may talk to it, and who each is linked to
-havn access revoke --channel telegram --account acme-bot tg:123456789 # take it back
+lanting invite create --channel telegram --account acme-bot              # expires in 24h
+lanting access list --channel telegram --account acme-bot                # who may talk to it, and who each is linked to
+lanting access revoke --channel telegram --account acme-bot tg:123456789 # take it back
 ```
 
 ### 7. Connect your own account
 
-Letting a Telegram account talk to the bot (`allow_from`, an invite code, `dm_policy = "open"`) does not tell Havn whose it is: the gateway answers it as someone other than the agent's owner. For the account you use yourself, open the agent's settings page in the dashboard, then **chat apps** > **connect**, and open the link it shows (`https://t.me/<bot_username>?start=<code>`) or send the bot `/start <code>` (a bare code is passed on to the agent when the bot already answers you); the bot replies "Connected to Havn account <name>." Do this even if the bot already answers you; the account stays admitted as before, and **chat apps** then lists it.
+Letting a Telegram account talk to the bot (`allow_from`, an invite code, `dm_policy = "open"`) does not tell Lanting whose it is: the gateway answers it as someone other than the agent's owner. For the account you use yourself, open the agent's settings page in the dashboard, then **chat apps** > **connect**, and open the link it shows (`https://t.me/<bot_username>?start=<code>`) or send the bot `/start <code>` (a bare code is passed on to the agent when the bot already answers you); the bot replies "Connected to Lanting account <name>." Do this even if the bot already answers you; the account stays admitted as before, and **chat apps** then lists it.
 
-Until it is connected, the bot treats you as someone else (see [Channel Adapters](https://github.com/amplimit/Havn#channel-adapters) and [Tools in other people's conversations](https://github.com/amplimit/Havn#tools-in-other-peoples-conversations) in the Havn README):
+Until it is connected, the bot treats you as someone else (see [Channel Adapters](https://github.com/amplimit/lanting#channel-adapters) and [Tools in other people's conversations](https://github.com/amplimit/lanting#tools-in-other-peoples-conversations) in the Lanting README):
 
 - the agent's shell, file and memory tools wait for your approval, which reaches only the dashboard's web chat;
 - nothing you say there changes the agent's memory;
@@ -179,28 +181,28 @@ Until it is connected, the bot treats you as someone else (see [Channel Adapters
 The log shows the connection to the gateway:
 
 ```
-INFO havn_channel_telegram: havn WS connected
+INFO lanting_channel_telegram: lanting WS connected
 ```
 
 Then message the bot in Telegram; the bound agent answers, and typing `/` shows its commands.
 
 If it does not answer:
 
-1. `havn doctor` checks the gateway; `havn agent list` shows whether the bound agent exists and runs (as the gateway's user, as above).
+1. `lanting doctor` checks the gateway; `lanting agent list` shows whether the bound agent exists and runs (as the gateway's user, as above).
 2. In the daemon's log, a refused connection means the adapter token does not match the credential, or `channel_id` / `account_id` do not match an account in the gateway's config.
-3. In the gateway's log (`journalctl -u havn`), a message from a sender who is not allowed is refused there: add them to `allow_from` or give them an invite code.
+3. In the gateway's log (`journalctl -u lanting`), a message from a sender who is not allowed is refused there: add them to `allow_from` or give them an invite code.
 
-If the bot answers you but treats you as someone else (it asks your approval in the web chat for its own tools, does not remember what you tell it, or refuses `/model`), your account is admitted but not connected: see step 7. `havn access list` shows `linked="<name>"` beside a sender let in by `allow_from` or an invite that is connected, and nothing beside one that is not.
+If the bot answers you but treats you as someone else (it asks your approval in the web chat for its own tools, does not remember what you tell it, or refuses `/model`), your account is admitted but not connected: see step 7. `lanting access list` shows `linked="<name>"` beside a sender let in by `allow_from` or an invite that is connected, and nothing beside one that is not.
 
 ## Groups
 
-Add the bot to a group, and let the group use it on the gateway: the account's `group_policy` in the gateway's config.toml (`off` by default), `allow_groups`, or the agent's settings page (see [Group chats](https://github.com/amplimit/havn#group-chats) in the Havn README). Each group message goes to the gateway with the group (`tg:<chat id>`, its title, the sender's name) and whether it addresses the bot:
+Add the bot to a group, and let the group use it on the gateway: the account's `group_policy` in the gateway's config.toml (`off` by default), `allow_groups`, or the agent's settings page (see [Group chats](https://github.com/amplimit/lanting#group-chats) in the Lanting README). Each group message goes to the gateway with the group (`tg:<chat id>`, its title, the sender's name) and whether it addresses the bot:
 
 - it names the bot (`@acme_bot`, in any case, or a mention of the bot that has no username),
 - it replies to one of the bot's messages,
 - or it is a command, with no bot's name or with this bot's (`/new` or `/new@acme_bot`; `/new@other_bot` is not).
 
-The gateway answers only those, as a reply to the message it answers. Group messages go on only to a gateway that says it takes them (from Havn 0.2.8): an older one would take them for private messages, so until then they are dropped. At start the daemon waits up to 30 seconds for the gateway to say so before it reads any message; after moving the gateway back to an older version, restart the daemon. The daemon asks Telegram who the bot is (`getMe`) when it starts, and waits until it can; a token Telegram refuses stops it.
+The gateway answers only those, as a reply to the message it answers. Group messages go on only to a gateway that says it takes them (from Lanting 0.2.8): an older one would take them for private messages, so until then they are dropped. At start the daemon waits up to 30 seconds for the gateway to say so before it reads any message; after moving the gateway back to an older version, restart the daemon. The daemon asks Telegram who the bot is (`getMe`) when it starts, and waits until it can; a token Telegram refuses stops it.
 
 - A message that does not address the bot goes on as its text (or a word for what it is, such as «a photo»), without its files, which are not fetched.
 - An album is gathered into one message as in a private chat; texts are not, since texts in a row may be several people's.
